@@ -16,6 +16,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -24,6 +25,8 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ApplicationProvider
 import com.jjapps.screener.data.model.AppPayloadDto
 import com.jjapps.screener.data.model.ScreenerJson
+import com.jjapps.screener.data.storage.AppLanguage
+import com.jjapps.screener.data.storage.AppThemeMode
 import com.jjapps.screener.ui.ContentState
 import com.jjapps.screener.ui.ProfileTab
 import com.jjapps.screener.ui.ScreenerScreen
@@ -75,6 +78,8 @@ class ScreenerUiTest {
         initialTab: ProfileTab = ProfileTab.LARGO,
         isCached: Boolean = false,
         isOffline: Boolean = false,
+        initialLanguage: AppLanguage = AppLanguage.ES,
+        initialThemeMode: AppThemeMode = AppThemeMode.DARK,
     ) {
         var uiState by remember {
             mutableStateOf(
@@ -86,11 +91,16 @@ class ScreenerUiTest {
                     ),
                     selectedTab = initialTab,
                     hasStoredCredentials = true,
+                    language = initialLanguage,
+                    themeMode = initialThemeMode,
                 ),
             )
         }
 
-        ScreenUsaTheme {
+        ScreenUsaTheme(
+            themeMode = uiState.themeMode,
+            language = uiState.language,
+        ) {
             ScreenerScreen(
                 uiState = uiState,
                 onSelectTab = { tab -> uiState = uiState.copy(selectedTab = tab) },
@@ -107,8 +117,11 @@ class ScreenerUiTest {
                 onDismissCandidate = { uiState = uiState.copy(selectedCandidate = null) },
                 onRefreshNow = {},
                 onRetry = {},
-                onOpenSettings = {},
+                onOpenSettings = { uiState = uiState.copy(showSettingsDialog = true) },
+                onDismissSettings = { uiState = uiState.copy(showSettingsDialog = false) },
                 onOpenCredentials = {},
+                onSelectLanguage = { lang -> uiState = uiState.copy(language = lang) },
+                onSelectThemeMode = { mode -> uiState = uiState.copy(themeMode = mode) },
                 onConsumeSnackbar = {},
             )
         }
@@ -256,5 +269,49 @@ class ScreenerUiTest {
         }
 
         composeRule.onNodeWithTag("freshness_banner").assertDoesNotExist()
+    }
+
+    @Test
+    fun `bilingual ES and EN chrome switches cleanly while keeping server payload literal`() {
+        val payload = readFixture()
+        composeRule.setContent {
+            StatefulScreenerHost(
+                initialPayload = payload,
+                initialTab = ProfileTab.LARGO,
+                isCached = true,
+                isOffline = true,
+                initialLanguage = AppLanguage.ES,
+                initialThemeMode = AppThemeMode.DARK,
+            )
+        }
+
+        // Spanish chrome + literal payload
+        composeRule.onNodeWithText("Sin conexión · datos del 2026-12-01").assertIsDisplayed()
+        composeRule.onNodeWithText("Mensual largo").assertIsDisplayed()
+        composeRule.onNodeWithText("Sesión cerrada · los datos son del cierre del 2026-12-01").assertIsDisplayed()
+
+        // Open Settings in Spanish and verify controls
+        composeRule.onNodeWithContentDescription("Ajustes").performClick()
+        composeRule.onNodeWithTag("settings_dialog").assertIsDisplayed()
+        composeRule.onNodeWithText("Idioma").assertIsDisplayed()
+        composeRule.onNodeWithText("Tema").assertIsDisplayed()
+        composeRule.onNodeWithText("Borrar caché local").assertIsDisplayed()
+
+        // Switch language to English and theme to Light
+        composeRule.onNodeWithTag("lang_en").performClick()
+        composeRule.onNodeWithTag("theme_light").performClick()
+
+        // Settings dialog updates to English while remaining open
+        composeRule.onNodeWithText("Settings").assertIsDisplayed()
+        composeRule.onNodeWithText("Language").assertIsDisplayed()
+        composeRule.onNodeWithText("Theme").assertIsDisplayed()
+        composeRule.onNodeWithText("Clear local cache").assertIsDisplayed()
+
+        // Close Settings and verify English offline banner + untouched Spanish server texts
+        composeRule.onNodeWithText("Close").performClick()
+        composeRule.onNodeWithText("Offline · data from 2026-12-01").assertIsDisplayed()
+        composeRule.onNodeWithText("Mensual largo").assertIsDisplayed()
+        composeRule.onNodeWithText("Sesión cerrada · los datos son del cierre del 2026-12-01").assertIsDisplayed()
+        composeRule.onNodeWithText("Put credit").assertIsDisplayed()
     }
 }
