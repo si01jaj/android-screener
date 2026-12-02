@@ -1,12 +1,15 @@
 package com.jjapps.screener.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -23,16 +26,14 @@ import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -44,12 +45,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.jjapps.screener.R
-import com.jjapps.screener.data.model.AppPayloadDto
 import com.jjapps.screener.data.model.CandidateItemDto
 import com.jjapps.screener.data.model.ProfileDto
+import com.jjapps.screener.data.storage.AppLanguage
+import com.jjapps.screener.data.storage.AppThemeMode
 import com.jjapps.screener.ui.components.CandidateCard
 import com.jjapps.screener.ui.components.CandidateDetailSheet
 import com.jjapps.screener.ui.components.CredentialsDialog
@@ -75,6 +83,8 @@ fun ScreenerScreen(
     onDismissCredentials: () -> Unit = {},
     onClearCache: () -> Unit = {},
     onLogout: () -> Unit = {},
+    onSelectLanguage: (AppLanguage) -> Unit = {},
+    onSelectThemeMode: (AppThemeMode) -> Unit = {},
     onConsumeSnackbar: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -100,42 +110,63 @@ fun ScreenerScreen(
                     )
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    titleContentColor = MaterialTheme.colorScheme.onSurface,
+                    containerColor = MaterialTheme.colorScheme.background,
+                    titleContentColor = MaterialTheme.colorScheme.onBackground,
                 ),
                 actions = {
                     if (uiState.isRefreshing) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = 8.dp),
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.padding(end = 4.dp),
                         ) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(20.dp),
-                                strokeWidth = 2.dp,
-                            )
-                            if (uiState.refreshStatusMessage != null) {
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = uiState.refreshStatusMessage.resolve(strings),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            ) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    strokeWidth = 2.dp,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
                                 )
+                                if (uiState.refreshStatusMessage != null) {
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = uiState.refreshStatusMessage.resolve(strings),
+                                        style = MaterialTheme.typography.labelSmall,
+                                    )
+                                }
                             }
                         }
                     } else {
-                        IconButton(onClick = onRefreshNow) {
+                        FilledTonalIconButton(
+                            onClick = onRefreshNow,
+                            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                contentColor = MaterialTheme.colorScheme.onSurface,
+                            ),
+                        ) {
                             Icon(
                                 imageVector = Icons.Default.Refresh,
-                                contentDescription = "Actualizar ahora",
+                                contentDescription = strings.refreshNowDescription,
                             )
                         }
                     }
-                    IconButton(onClick = onOpenSettings) {
+                    Spacer(modifier = Modifier.width(4.dp))
+                    FilledTonalIconButton(
+                        onClick = onOpenSettings,
+                        colors = IconButtonDefaults.filledTonalIconButtonColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                            contentColor = MaterialTheme.colorScheme.onSurface,
+                        ),
+                    ) {
                         Icon(
                             imageVector = Icons.Default.Settings,
-                            contentDescription = "Ajustes",
+                            contentDescription = strings.settingsDescription,
                         )
                     }
+                    Spacer(modifier = Modifier.width(8.dp))
                 },
             )
         },
@@ -157,7 +188,7 @@ fun ScreenerScreen(
                             CircularProgressIndicator()
                             Spacer(modifier = Modifier.height(12.dp))
                             Text(
-                                text = "Cargando datos del screener...",
+                                text = strings.loadingMessage,
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -222,6 +253,10 @@ fun ScreenerScreen(
         if (uiState.showSettingsDialog) {
             SettingsDialog(
                 hasCredentials = uiState.hasStoredCredentials,
+                selectedLanguage = uiState.language,
+                selectedThemeMode = uiState.themeMode,
+                onSelectLanguage = onSelectLanguage,
+                onSelectThemeMode = onSelectThemeMode,
                 onChangeCredentials = {
                     onDismissSettings()
                     onOpenCredentials()
@@ -259,19 +294,20 @@ private fun LoadedContent(
 ) {
     val payload = content.payload
     val semanticColors = LocalScreenerColors.current
+    val strings = LocalAppStrings.current
 
     if (payload.version > 1) {
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 6.dp),
-            shape = RoundedCornerShape(8.dp),
+            shape = RoundedCornerShape(10.dp),
             color = semanticColors.amberBannerBg,
             contentColor = semanticColors.amberBannerText,
             border = BorderStroke(1.dp, semanticColors.amberBannerBorder),
         ) {
             Text(
-                text = "Versión de API superior (${payload.version}). Algunos campos podrían mostrarse de forma parcial.",
+                text = strings.apiVersionWarningFormat(payload.version),
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
             )
@@ -282,24 +318,25 @@ private fun LoadedContent(
         val activeAsof = uiState.activeProfile(payload)?.sesion?.asof
             ?: payload.corto?.sesion?.asof
             ?: payload.largo?.sesion?.asof
-        val bannerText = content.cacheMessage?.resolve(LocalAppStrings.current) ?: if (content.isOffline) {
-            LocalAppStrings.current.offlineBannerFormat(activeAsof)
+        val bannerText = content.cacheMessage?.resolve(strings) ?: if (content.isOffline) {
+            strings.offlineBannerFormat(activeAsof)
         } else {
-            LocalAppStrings.current.cachedBannerFormat(activeAsof)
+            strings.cachedBannerFormat(activeAsof)
         }
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 6.dp)
                 .testTag("offline_banner"),
-            shape = RoundedCornerShape(8.dp),
+            shape = RoundedCornerShape(10.dp),
             color = MaterialTheme.colorScheme.secondaryContainer,
             contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
@@ -309,36 +346,30 @@ private fun LoadedContent(
                     modifier = Modifier.weight(1f),
                 )
                 TextButton(onClick = onRetry) {
-                    Text(text = "Reintentar")
+                    Text(text = strings.retryLabel)
                 }
             }
         }
     }
 
     val tabTitles = listOf(
-        ProfileTab.CORTO to (payload.corto?.titulo ?: "Mensual corto"),
-        ProfileTab.LARGO to (payload.largo?.titulo ?: "Mensual largo"),
+        ProfileTab.CORTO to (payload.corto?.titulo ?: strings.fallbackCortoTitle),
+        ProfileTab.LARGO to (payload.largo?.titulo ?: strings.fallbackLargoTitle),
     )
 
-    TabRow(
-        selectedTabIndex = uiState.selectedTab.ordinal,
-        containerColor = MaterialTheme.colorScheme.surface,
-    ) {
-        tabTitles.forEach { (tab, title) ->
-            Tab(
-                selected = uiState.selectedTab == tab,
-                onClick = { onSelectTab(tab) },
-                text = { Text(text = title) },
-            )
-        }
-    }
+    SegmentedProfileTabs(
+        tabs = tabTitles,
+        selectedTab = uiState.selectedTab,
+        onSelectTab = onSelectTab,
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+    )
 
     val activeProfile = uiState.activeProfile(payload)
     if (activeProfile == null) {
         CenteredStatusView(
             title = tabTitles[uiState.selectedTab.ordinal].second,
-            message = payload.detalle ?: "Sin datos",
-            actionLabel = "Reintentar",
+            message = payload.detalle ?: strings.fallbackNoData,
+            actionLabel = strings.retryLabel,
             onAction = onRetry,
         )
     } else {
@@ -352,6 +383,63 @@ private fun LoadedContent(
 }
 
 @Composable
+private fun SegmentedProfileTabs(
+    tabs: List<Pair<ProfileTab, String>>,
+    selectedTab: ProfileTab,
+    onSelectTab: (ProfileTab) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            tabs.forEach { (tab, title) ->
+                val isSelected = tab == selectedTab
+                Surface(
+                    onClick = { onSelectTab(tab) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("tab_${tab.name.lowercase()}")
+                        .semantics {
+                            selected = isSelected
+                            role = Role.Tab
+                        },
+                    shape = RoundedCornerShape(10.dp),
+                    color = if (isSelected) {
+                        MaterialTheme.colorScheme.primaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.surface
+                    },
+                    contentColor = if (isSelected) {
+                        MaterialTheme.colorScheme.onPrimaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                ) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun ProfileBody(
     profile: ProfileDto,
     selectedStructureKey: String?,
@@ -359,6 +447,7 @@ private fun ProfileBody(
     onSelectCandidate: (CandidateItemDto, String, String) -> Unit,
 ) {
     val semanticColors = LocalScreenerColors.current
+    val strings = LocalAppStrings.current
     val selectedStructure = profile.estructuras.firstOrNull { it.clave == selectedStructureKey }
         ?: profile.estructuras.firstOrNull()
 
@@ -366,21 +455,36 @@ private fun ProfileBody(
         modifier = Modifier
             .fillMaxSize()
             .testTag("screener_list"),
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item(key = "session_header") {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = "Sesión ${profile.sesion.asof} · ${profile.sesion.hourEt}:00 ET · generado ${profile.generadoTexto}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Text(
-                    text = profile.vencimiento,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    Text(
+                        text = strings.sessionHeaderFormat(
+                            profile.sesion.asof,
+                            profile.sesion.hourEt,
+                            profile.generadoTexto,
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = profile.vencimiento,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
 
@@ -390,27 +494,41 @@ private fun ProfileBody(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("freshness_banner"),
-                    shape = RoundedCornerShape(10.dp),
+                    shape = RoundedCornerShape(12.dp),
                     color = semanticColors.amberBannerBg,
                     contentColor = semanticColors.amberBannerText,
-                    border = BorderStroke(1.dp, semanticColors.amberBannerBorder),
+                    border = BorderStroke(1.dp, semanticColors.amberBannerBorder.copy(alpha = 0.6f)),
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                            .height(IntrinsicSize.Min),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Warning,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
+                        Box(
+                            modifier = Modifier
+                                .width(4.dp)
+                                .fillMaxHeight()
+                                .background(semanticColors.amberBannerBorder),
                         )
-                        Text(
-                            text = profile.frescura.texto,
-                            style = MaterialTheme.typography.bodySmall,
-                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Warning,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Text(
+                                text = profile.frescura.texto,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.Medium,
+                            )
+                        }
                     }
                 }
             }
@@ -428,8 +546,9 @@ private fun ProfileBody(
             item(key = "structure_aviso_${selectedStructure.clave}") {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(8.dp),
+                    shape = RoundedCornerShape(10.dp),
                     color = MaterialTheme.colorScheme.surfaceVariant,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)),
                 ) {
                     Text(
                         text = selectedStructure.aviso,
@@ -446,7 +565,7 @@ private fun ProfileBody(
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("structure_empty"),
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(14.dp),
                         color = MaterialTheme.colorScheme.surface,
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                     ) {
@@ -457,7 +576,7 @@ private fun ProfileBody(
                             textAlign = TextAlign.Center,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 24.dp),
+                                .padding(horizontal = 16.dp, vertical = 28.dp),
                         )
                     }
                 }
@@ -482,7 +601,7 @@ private fun ProfileBody(
                 text = profile.pie,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 4.dp, bottom = 12.dp),
+                modifier = Modifier.padding(top = 4.dp, bottom = 16.dp),
             )
         }
     }
@@ -501,25 +620,36 @@ private fun CenteredStatusView(
             .padding(24.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
         ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                textAlign = TextAlign.Center,
-            )
-            Text(
-                text = message,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-            )
-            if (actionLabel != null && onAction != null) {
-                Button(onClick = onAction) {
-                    Text(text = actionLabel)
+            Column(
+                modifier = Modifier.padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    textAlign = TextAlign.Center,
+                )
+                Text(
+                    text = message,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+                if (actionLabel != null && onAction != null) {
+                    Button(
+                        onClick = onAction,
+                        shape = RoundedCornerShape(10.dp),
+                    ) {
+                        Text(text = actionLabel)
+                    }
                 }
             }
         }

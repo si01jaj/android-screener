@@ -1,14 +1,18 @@
 package com.jjapps.screener.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -16,6 +20,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
@@ -26,6 +31,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.jjapps.screener.data.model.StructureDto
 import com.jjapps.screener.ui.theme.LocalScreenerColors
+import com.jjapps.screener.ui.theme.TabularNumberTextStyle
 
 @Composable
 fun StructureGrid(
@@ -86,17 +92,29 @@ private fun StructureButton(
     } else {
         MaterialTheme.colorScheme.outline
     }
+    val badgeBg = if (isSelected) {
+        MaterialTheme.colorScheme.primary
+    } else {
+        MaterialTheme.colorScheme.surfaceVariant
+    }
+    val badgeFg = if (isSelected) {
+        MaterialTheme.colorScheme.onPrimary
+    } else if (structure.n == 0) {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    } else {
+        MaterialTheme.colorScheme.onSurface
+    }
 
     Surface(
         onClick = onClick,
         modifier = modifier
-            .defaultMinSize(minHeight = 48.dp)
+            .defaultMinSize(minHeight = 58.dp)
             .testTag("structure_btn_${structure.clave}")
             .semantics(mergeDescendants = true) {
                 selected = isSelected
                 role = Role.Button
             },
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(14.dp),
         color = containerColor,
         contentColor = contentColor,
         border = BorderStroke(if (isSelected) 1.5.dp else 1.dp, borderColor),
@@ -108,32 +126,48 @@ private fun StructureButton(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Column(modifier = Modifier.weight(1f)) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
                 Text(
                     text = structure.titulo,
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MaterialTheme.typography.titleSmall,
                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Text(
-                    text = structure.tipo,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = accentColor,
-                    maxLines = 1,
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .clip(CircleShape)
+                            .background(accentColor),
+                    )
+                    Text(
+                        text = structure.tipo,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = accentColor,
+                        maxLines = 1,
+                    )
+                }
             }
             Spacer(modifier = Modifier.width(8.dp))
-            Text(
-                text = structure.n.toString(),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = if (structure.n == 0 && !isSelected) {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                } else {
-                    contentColor
-                },
-            )
+            Surface(
+                shape = RoundedCornerShape(8.dp),
+                color = badgeBg,
+                contentColor = badgeFg,
+            ) {
+                Text(
+                    text = structure.n.toString(),
+                    style = TabularNumberTextStyle,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                )
+            }
         }
     }
 }

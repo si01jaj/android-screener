@@ -1,19 +1,24 @@
 package com.jjapps.screener
 
+import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.jjapps.screener.data.ScreenerRepository
 import com.jjapps.screener.data.network.OkHttpScreenerApiClient
+import com.jjapps.screener.data.storage.DataStoreAppPreferencesStore
 import com.jjapps.screener.data.storage.DataStorePayloadCacheStore
 import com.jjapps.screener.data.storage.EncryptedCredentialsStore
 import com.jjapps.screener.ui.ScreenerScreen
 import com.jjapps.screener.ui.ScreenerViewModel
 import com.jjapps.screener.ui.theme.ScreenUsaTheme
+import com.jjapps.screener.ui.theme.isThemeDark
 
 class MainActivity : ComponentActivity() {
 
@@ -26,16 +31,42 @@ class MainActivity : ComponentActivity() {
         )
     }
 
+    private val preferencesStore by lazy {
+        DataStoreAppPreferencesStore(applicationContext)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
+        )
         setContent {
-            ScreenUsaTheme {
-                val vm: ScreenerViewModel = viewModel(
-                    factory = ScreenerViewModel.Factory(repository),
-                )
-                val uiState by vm.uiState.collectAsStateWithLifecycle()
+            val vm: ScreenerViewModel = viewModel(
+                factory = ScreenerViewModel.Factory(
+                    repository = repository,
+                    preferencesStore = preferencesStore,
+                ),
+            )
+            val uiState by vm.uiState.collectAsStateWithLifecycle()
+            val darkTheme = isThemeDark(uiState.themeMode)
 
+            LaunchedEffect(darkTheme) {
+                val barStyle = if (darkTheme) {
+                    SystemBarStyle.dark(Color.TRANSPARENT)
+                } else {
+                    SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+                }
+                enableEdgeToEdge(
+                    statusBarStyle = barStyle,
+                    navigationBarStyle = barStyle,
+                )
+            }
+
+            ScreenUsaTheme(
+                themeMode = uiState.themeMode,
+                language = uiState.language,
+            ) {
                 ScreenerScreen(
                     uiState = uiState,
                     onSelectTab = vm::selectTab,
@@ -51,6 +82,8 @@ class MainActivity : ComponentActivity() {
                     onDismissCredentials = vm::dismissCredentials,
                     onClearCache = vm::clearCache,
                     onLogout = vm::logout,
+                    onSelectLanguage = vm::setLanguage,
+                    onSelectThemeMode = vm::setThemeMode,
                     onConsumeSnackbar = vm::consumeSnackbar,
                 )
             }

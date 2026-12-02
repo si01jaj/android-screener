@@ -3,6 +3,7 @@ package com.jjapps.screener.ui.components
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -23,6 +24,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import com.jjapps.screener.ui.i18n.LocalAppStrings
 
 @Composable
 fun CredentialsDialog(
@@ -31,6 +33,7 @@ fun CredentialsDialog(
     onSave: (username: String, password: String) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val strings = LocalAppStrings.current
     var username by rememberSaveable { mutableStateOf(initialUsername) }
     var password by rememberSaveable { mutableStateOf("") }
     var showPassword by remember { mutableStateOf(false) }
@@ -39,8 +42,13 @@ fun CredentialsDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(18.dp),
+        containerColor = MaterialTheme.colorScheme.surface,
         title = {
-            Text(text = "Acceso a Screen USA")
+            Text(
+                text = strings.credentialsTitle,
+                style = MaterialTheme.typography.titleLarge,
+            )
         },
         text = {
             Column(
@@ -50,7 +58,7 @@ fun CredentialsDialog(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Text(
-                    text = "Introduce las credenciales de acceso al screener. Se guardan cifradas en el dispositivo.",
+                    text = strings.credentialsDescription,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -66,7 +74,7 @@ fun CredentialsDialog(
                 OutlinedTextField(
                     value = username,
                     onValueChange = { username = it },
-                    label = { Text("Usuario") },
+                    label = { Text(strings.usernameLabel) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(
                         imeAction = ImeAction.Next,
@@ -78,7 +86,7 @@ fun CredentialsDialog(
                 OutlinedTextField(
                     value = password,
                     onValueChange = { password = it },
-                    label = { Text("Contraseña") },
+                    label = { Text(strings.passwordLabel) },
                     singleLine = true,
                     visualTransformation = if (showPassword) {
                         VisualTransformation.None
@@ -92,7 +100,13 @@ fun CredentialsDialog(
                     ),
                     trailingIcon = {
                         TextButton(onClick = { showPassword = !showPassword }) {
-                            Text(text = if (showPassword) "Ocultar" else "Ver")
+                            Text(
+                                text = if (showPassword) {
+                                    strings.hidePasswordLabel
+                                } else {
+                                    strings.showPasswordLabel
+                                },
+                            )
                         }
                     },
                     modifier = Modifier.fillMaxWidth(),
@@ -104,12 +118,12 @@ fun CredentialsDialog(
                 onClick = { onSave(username.trim(), password) },
                 enabled = canSubmit,
             ) {
-                Text("Guardar y conectar")
+                Text(strings.saveAndConnectLabel)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancelar")
+                Text(strings.cancelLabel)
             }
         },
     )

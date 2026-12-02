@@ -9,6 +9,11 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
+import com.jjapps.screener.data.storage.AppLanguage
+import com.jjapps.screener.data.storage.AppThemeMode
+import com.jjapps.screener.ui.i18n.LocalAppStrings
+import com.jjapps.screener.ui.i18n.resolveAppStrings
 
 @Immutable
 data class ScreenerSemanticColors(
@@ -17,8 +22,10 @@ data class ScreenerSemanticColors(
     val amberBannerText: Color,
     val liveTagBg: Color,
     val liveTagText: Color,
+    val liveTagBorder: Color,
     val paperTagBg: Color,
     val paperTagText: Color,
+    val paperTagBorder: Color,
     val creditAccent: Color,
     val debitAccent: Color,
 )
@@ -29,8 +36,10 @@ private val LightSemanticColors = ScreenerSemanticColors(
     amberBannerText = AmberBannerTextLight,
     liveTagBg = LiveTagBgLight,
     liveTagText = LiveTagTextLight,
+    liveTagBorder = LiveTagBorderLight,
     paperTagBg = PaperTagBgLight,
     paperTagText = PaperTagTextLight,
+    paperTagBorder = PaperTagBorderLight,
     creditAccent = CreditAccentLight,
     debitAccent = DebitAccentLight,
 )
@@ -41,13 +50,15 @@ private val DarkSemanticColors = ScreenerSemanticColors(
     amberBannerText = AmberBannerTextDark,
     liveTagBg = LiveTagBgDark,
     liveTagText = LiveTagTextDark,
+    liveTagBorder = LiveTagBorderDark,
     paperTagBg = PaperTagBgDark,
     paperTagText = PaperTagTextDark,
+    paperTagBorder = PaperTagBorderDark,
     creditAccent = CreditAccentDark,
     debitAccent = DebitAccentDark,
 )
 
-val LocalScreenerColors = staticCompositionLocalOf { LightSemanticColors }
+val LocalScreenerColors = staticCompositionLocalOf { DarkSemanticColors }
 
 private val LightColorScheme = lightColorScheme(
     primary = PrimaryLight,
@@ -94,14 +105,29 @@ private val DarkColorScheme = darkColorScheme(
 )
 
 @Composable
+fun isThemeDark(themeMode: AppThemeMode): Boolean = when (themeMode) {
+    AppThemeMode.DARK -> true
+    AppThemeMode.LIGHT -> false
+    AppThemeMode.SYSTEM -> isSystemInDarkTheme()
+}
+
+@Composable
 fun ScreenUsaTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
+    themeMode: AppThemeMode = AppThemeMode.DARK,
+    language: AppLanguage = AppLanguage.SYSTEM,
     content: @Composable () -> Unit,
 ) {
+    val darkTheme = isThemeDark(themeMode)
     val colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme
     val semanticColors = if (darkTheme) DarkSemanticColors else LightSemanticColors
 
-    CompositionLocalProvider(LocalScreenerColors provides semanticColors) {
+    val systemLang = LocalConfiguration.current.locales[0]?.language ?: "es"
+    val strings = resolveAppStrings(language = language, systemLocaleLanguage = systemLang)
+
+    CompositionLocalProvider(
+        LocalScreenerColors provides semanticColors,
+        LocalAppStrings provides strings,
+    ) {
         MaterialTheme(
             colorScheme = colorScheme,
             typography = ScreenerTypography,
