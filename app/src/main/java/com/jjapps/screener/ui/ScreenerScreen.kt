@@ -52,6 +52,8 @@ import com.jjapps.screener.data.model.CandidateItemDto
 import com.jjapps.screener.data.model.ProfileDto
 import com.jjapps.screener.ui.components.CandidateCard
 import com.jjapps.screener.ui.components.CandidateDetailSheet
+import com.jjapps.screener.ui.components.CredentialsDialog
+import com.jjapps.screener.ui.components.SettingsDialog
 import com.jjapps.screener.ui.components.StructureGrid
 import com.jjapps.screener.ui.theme.LocalScreenerColors
 
@@ -66,7 +68,12 @@ fun ScreenerScreen(
     onRefreshNow: () -> Unit,
     onRetry: () -> Unit,
     onOpenSettings: () -> Unit,
+    onDismissSettings: () -> Unit = {},
     onOpenCredentials: () -> Unit,
+    onSaveCredentials: (String, String) -> Unit = { _, _ -> },
+    onDismissCredentials: () -> Unit = {},
+    onClearCache: () -> Unit = {},
+    onLogout: () -> Unit = {},
     onConsumeSnackbar: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -207,6 +214,33 @@ fun ScreenerScreen(
             CandidateDetailSheet(
                 selected = selected,
                 onDismiss = onDismissCandidate,
+            )
+        }
+
+        if (uiState.showSettingsDialog) {
+            SettingsDialog(
+                hasCredentials = uiState.hasStoredCredentials,
+                onChangeCredentials = {
+                    onDismissSettings()
+                    onOpenCredentials()
+                },
+                onClearCache = {
+                    onClearCache()
+                    onDismissSettings()
+                },
+                onLogout = {
+                    onLogout()
+                    onDismissSettings()
+                },
+                onDismiss = onDismissSettings,
+            )
+        }
+
+        if (uiState.showCredentialsDialog) {
+            CredentialsDialog(
+                errorMessage = uiState.credentialsError,
+                onSave = onSaveCredentials,
+                onDismiss = onDismissCredentials,
             )
         }
     }
