@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -89,8 +90,9 @@ private fun StructureButton(
     Surface(
         onClick = onClick,
         modifier = modifier
+            .defaultMinSize(minHeight = 48.dp)
             .testTag("structure_btn_${structure.clave}")
-            .semantics {
+            .semantics(mergeDescendants = true) {
                 selected = isSelected
                 role = Role.Button
             },
