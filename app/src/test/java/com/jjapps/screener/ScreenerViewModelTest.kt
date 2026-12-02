@@ -7,14 +7,23 @@ import com.jjapps.screener.data.model.ScreenerJson
 import com.jjapps.screener.data.model.StatusResponseDto
 import com.jjapps.screener.data.network.ApiResult
 import com.jjapps.screener.data.network.BasicCredentials
+import com.jjapps.screener.data.network.NetworkErrorCode
 import com.jjapps.screener.data.network.ScreenerApi
+import com.jjapps.screener.data.storage.AppLanguage
+import com.jjapps.screener.data.storage.AppThemeMode
 import com.jjapps.screener.data.storage.CachedPayload
 import com.jjapps.screener.data.storage.CredentialsStore
+import com.jjapps.screener.data.storage.InMemoryAppPreferencesStore
 import com.jjapps.screener.data.storage.PayloadCacheStore
 import com.jjapps.screener.ui.ContentState
 import com.jjapps.screener.ui.ErrorKind
 import com.jjapps.screener.ui.ProfileTab
 import com.jjapps.screener.ui.ScreenerViewModel
+import com.jjapps.screener.ui.UiMessage
+import com.jjapps.screener.ui.i18n.EnglishStrings
+import com.jjapps.screener.ui.i18n.SpanishStrings
+import com.jjapps.screener.ui.i18n.resolveAppStrings
+import com.jjapps.screener.ui.resolve
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -170,7 +179,9 @@ class ScreenerViewModelTest {
         advanceUntilIdle()
         val err404 = vm404.uiState.value.contentState as ContentState.Error
         assertEquals(ErrorKind.NOT_FOUND, err404.kind)
-        assertTrue(err404.message.contains("Actualiza el servidor"))
+        assertEquals(UiMessage.NotFound404, err404.message)
+        assertTrue(err404.message.resolve(SpanishStrings).contains("Actualiza el servidor"))
+        assertTrue(err404.message.resolve(EnglishStrings).contains("Update the server"))
         assertEquals(1, api404.fetchAppCalls)
     }
 
@@ -192,7 +203,7 @@ class ScreenerViewModelTest {
 
         advanceUntilIdle()
         val empty = vm.uiState.value.contentState as ContentState.Empty
-        assertEquals("aún no hay barridos guardados", empty.message)
+        assertEquals(UiMessage.Raw("aún no hay barridos guardados"), empty.message)
     }
 
     @Test
@@ -200,7 +211,7 @@ class ScreenerViewModelTest {
         val payload = fixturePayload()
         val cacheWithData = FakePayloadCacheStore(CachedPayload(payload, "2026-12-01T20:05:00Z"))
         val apiOffline = FakeScreenerApi(
-            appQueue = ArrayDeque(listOf(ApiResult.NetworkError("Sin conexión", isOffline = true))),
+            appQueue = ArrayDeque(listOf(ApiResult.NetworkError(NetworkErrorCode.OFFLINE, isOffline = true))),
         )
         val vmCached = ScreenerViewModel(
             ScreenerRepository(apiOffline, FakeCredentialsStore(BasicCredentials("u", "p")), cacheWithData),
@@ -214,7 +225,7 @@ class ScreenerViewModelTest {
 
         val vmEmpty = ScreenerViewModel(
             ScreenerRepository(
-                FakeScreenerApi(appQueue = ArrayDeque(listOf(ApiResult.NetworkError("Sin conexión", isOffline = true)))),
+                FakeScreenerApi(appQueue = ArrayDeque(listOf(ApiResult.NetworkError(NetworkErrorCode.OFFLINE, isOffline = true)))),
                 FakeCredentialsStore(BasicCredentials("u", "p")),
                 FakePayloadCacheStore(),
             ),
@@ -292,7 +303,7 @@ class ScreenerViewModelTest {
         assertFalse(vm.uiState.value.isRefreshing)
         assertEquals(0, api.statusCalls)
         assertEquals(2, api.fetchAppCalls)
-        assertEquals("Dato publicado hace 2 min", vm.uiState.value.snackbarMessage)
+        assertEquals(UiMessage.Raw("Dato publicado hace 2 min"), vm.uiState.value.snackbarMessage)
     }
 
     @Test
@@ -321,7 +332,7 @@ class ScreenerViewModelTest {
         assertFalse(vm.uiState.value.isRefreshing)
         assertEquals(0, api.statusCalls)
         assertEquals(1, api.fetchAppCalls)
-        assertEquals("Mercado cerrado", vm.uiState.value.snackbarMessage)
+        assertEquals(UiMessage.Raw("Mercado cerrado"), vm.uiState.value.snackbarMessage)
     }
 
     @Test
@@ -360,6 +371,35 @@ class ScreenerViewModelTest {
         assertEquals(60, api.statusCalls)
         assertEquals(2, api.fetchAppCalls)
     }
+
+    @Test
+    fun `language and theme preferences persist via ViewModel and resolve strings`() = runTest {
+        val raw = readAppJson()
+        val payload = fixturePayload()
+        val api = FakeScreenerApi(appQueue = ArrayDeque(listOf(ApiResult.Success(payload, raw))))
+        val prefs = InMemoryAppPreferencesStore()
+        val vm = ScreenerViewModel(
+            repository = ScreenerRepository(api, FakeCredentialsStore(BasicCredentials("u", "p")), FakePayloadCacheStore()),
+            preferencesStore = prefs,
+        )
+
+        advanceUntilIdle()
+        assertEquals(AppLanguage.SYSTEM, vm.uiState.value.language)
+        assertEquals(AppThemeMode.DARK, vm.uiState.value.themeMode)
+
+        vm.setLanguage(AppLanguage.EN)
+        vm.setThemeMode(AppThemeMode.LIGHT)
+        advanceUntilIdle()
+
+        assertEquals(AppLanguage.EN, vm.uiState.value.language)
+        assertEquals(AppThemeMode.LIGHT, vm.uiState.value.themeMode)
+
+        assertEquals(EnglishStrings, resolveAppStrings(AppLanguage.SYSTEM, "en"))
+        assertEquals(SpanishStrings, resolveAppStrings(AppLanguage.SYSTEM, "es"))
+        assertEquals(SpanishStrings, resolveAppStrings(AppLanguage.SYSTEM, "fr"))
+        assertEquals(EnglishStrings, resolveAppStrings(AppLanguage.EN, "es"))
+        assertEquals(SpanishStrings, resolveAppStrings(AppLanguage.ES, "en"))
+    }
 }
 
 private class FakeScreenerApi(
@@ -373,12 +413,12 @@ private class FakeScreenerApi(
 
     override suspend fun fetchApp(credentials: BasicCredentials): ApiResult<AppPayloadDto> {
         fetchAppCalls++
-        return appQueue.removeFirstOrNull() ?: ApiResult.NetworkError("Unexpected fetchApp")
+        return appQueue.removeFirstOrNull() ?: ApiResult.NetworkError(NetworkErrorCode.IO_ERROR)
     }
 
     override suspend fun triggerRefresh(credentials: BasicCredentials): ApiResult<RefreshResponseDto> {
         refreshCalls++
-        return refreshQueue.removeFirstOrNull() ?: ApiResult.NetworkError("Unexpected triggerRefresh")
+        return refreshQueue.removeFirstOrNull() ?: ApiResult.NetworkError(NetworkErrorCode.IO_ERROR)
     }
 
     override suspend fun fetchStatus(credentials: BasicCredentials): ApiResult<StatusResponseDto> {

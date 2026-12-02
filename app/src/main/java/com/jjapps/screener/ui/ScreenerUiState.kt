@@ -3,6 +3,8 @@ package com.jjapps.screener.ui
 import com.jjapps.screener.data.model.AppPayloadDto
 import com.jjapps.screener.data.model.CandidateItemDto
 import com.jjapps.screener.data.model.ProfileDto
+import com.jjapps.screener.data.storage.AppLanguage
+import com.jjapps.screener.data.storage.AppThemeMode
 
 enum class ProfileTab {
     CORTO,
@@ -23,15 +25,15 @@ sealed interface ContentState {
         val payload: AppPayloadDto,
         val isCached: Boolean = false,
         val isOffline: Boolean = false,
-        val cacheMessage: String? = null,
+        val cacheMessage: UiMessage? = null,
     ) : ContentState
 
     data class Empty(
-        val message: String,
+        val message: UiMessage,
     ) : ContentState
 
     data class Error(
-        val message: String,
+        val message: UiMessage,
         val kind: ErrorKind,
     ) : ContentState
 }
@@ -48,12 +50,14 @@ data class ScreenerUiState(
     val selectedStructureKeyByTab: Map<ProfileTab, String> = emptyMap(),
     val selectedCandidate: SelectedCandidate? = null,
     val showCredentialsDialog: Boolean = false,
-    val credentialsError: String? = null,
+    val credentialsError: UiMessage? = null,
     val showSettingsDialog: Boolean = false,
     val isRefreshing: Boolean = false,
-    val refreshStatusMessage: String? = null,
-    val snackbarMessage: String? = null,
+    val refreshStatusMessage: UiMessage? = null,
+    val snackbarMessage: UiMessage? = null,
     val hasStoredCredentials: Boolean = false,
+    val language: AppLanguage = AppLanguage.SYSTEM,
+    val themeMode: AppThemeMode = AppThemeMode.DARK,
 ) {
     fun activeProfile(payload: AppPayloadDto): ProfileDto? = when (selectedTab) {
         ProfileTab.CORTO -> payload.corto

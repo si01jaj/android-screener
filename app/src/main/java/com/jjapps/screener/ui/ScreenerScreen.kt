@@ -55,6 +55,7 @@ import com.jjapps.screener.ui.components.CandidateDetailSheet
 import com.jjapps.screener.ui.components.CredentialsDialog
 import com.jjapps.screener.ui.components.SettingsDialog
 import com.jjapps.screener.ui.components.StructureGrid
+import com.jjapps.screener.ui.i18n.LocalAppStrings
 import com.jjapps.screener.ui.theme.LocalScreenerColors
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -78,11 +79,12 @@ fun ScreenerScreen(
     modifier: Modifier = Modifier,
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
+    val strings = LocalAppStrings.current
 
     LaunchedEffect(uiState.snackbarMessage) {
         val message = uiState.snackbarMessage
         if (message != null) {
-            snackbarHostState.showSnackbar(message)
+            snackbarHostState.showSnackbar(message.resolve(strings))
             onConsumeSnackbar()
         }
     }
@@ -114,7 +116,7 @@ fun ScreenerScreen(
                             if (uiState.refreshStatusMessage != null) {
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
-                                    text = uiState.refreshStatusMessage,
+                                    text = uiState.refreshStatusMessage.resolve(strings),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -165,18 +167,18 @@ fun ScreenerScreen(
 
                 is ContentState.Empty -> {
                     CenteredStatusView(
-                        title = "Sin barridos disponibles",
-                        message = content.message,
-                        actionLabel = "Reintentar",
+                        title = strings.emptyTitle,
+                        message = content.message.resolve(strings),
+                        actionLabel = strings.retryLabel,
                         onAction = onRetry,
                     )
                 }
 
                 is ContentState.Error -> {
                     val actionLabel = when {
-                        !uiState.hasStoredCredentials -> "Configurar credenciales"
+                        !uiState.hasStoredCredentials -> strings.configureCredentialsLabel
                         content.kind == ErrorKind.FORBIDDEN || content.kind == ErrorKind.NOT_FOUND -> null
-                        else -> "Reintentar"
+                        else -> strings.retryLabel
                     }
                     val action = when {
                         !uiState.hasStoredCredentials -> onOpenCredentials
@@ -185,12 +187,12 @@ fun ScreenerScreen(
                     }
                     CenteredStatusView(
                         title = when (content.kind) {
-                            ErrorKind.FORBIDDEN -> "Acceso denegado"
-                            ErrorKind.NOT_FOUND -> "Ruta no disponible"
-                            ErrorKind.OFFLINE -> "Sin conexión"
-                            ErrorKind.NETWORK -> "Error de conexión"
+                            ErrorKind.FORBIDDEN -> strings.errorForbiddenTitle
+                            ErrorKind.NOT_FOUND -> strings.errorNotFoundTitle
+                            ErrorKind.OFFLINE -> strings.errorOfflineTitle
+                            ErrorKind.NETWORK -> strings.errorNetworkTitle
                         },
-                        message = content.message,
+                        message = content.message.resolve(strings),
                         actionLabel = actionLabel,
                         onAction = action,
                     )
@@ -238,7 +240,7 @@ fun ScreenerScreen(
 
         if (uiState.showCredentialsDialog) {
             CredentialsDialog(
-                errorMessage = uiState.credentialsError,
+                errorMessage = uiState.credentialsError?.resolve(strings),
                 onSave = onSaveCredentials,
                 onDismiss = onDismissCredentials,
             )
@@ -280,10 +282,10 @@ private fun LoadedContent(
         val activeAsof = uiState.activeProfile(payload)?.sesion?.asof
             ?: payload.corto?.sesion?.asof
             ?: payload.largo?.sesion?.asof
-        val bannerText = content.cacheMessage ?: if (content.isOffline) {
-            if (activeAsof != null) "Sin conexión · datos del $activeAsof" else "Sin conexión · datos en caché"
+        val bannerText = content.cacheMessage?.resolve(LocalAppStrings.current) ?: if (content.isOffline) {
+            LocalAppStrings.current.offlineBannerFormat(activeAsof)
         } else {
-            if (activeAsof != null) "Mostrando caché local · datos del $activeAsof" else "Mostrando caché local"
+            LocalAppStrings.current.cachedBannerFormat(activeAsof)
         }
         Surface(
             modifier = Modifier

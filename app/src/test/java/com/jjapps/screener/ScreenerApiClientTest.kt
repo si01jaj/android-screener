@@ -2,6 +2,7 @@ package com.jjapps.screener
 
 import com.jjapps.screener.data.network.ApiResult
 import com.jjapps.screener.data.network.BasicCredentials
+import com.jjapps.screener.data.network.NetworkErrorCode
 import com.jjapps.screener.data.network.OkHttpScreenerApiClient
 import kotlinx.coroutines.test.runTest
 import okhttp3.OkHttpClient
@@ -103,6 +104,8 @@ class ScreenerApiClientTest {
 
         val result = api.fetchApp(creds)
         assertTrue(result is ApiResult.NetworkError)
+        assertEquals(NetworkErrorCode.HTTP_ERROR, (result as ApiResult.NetworkError).code)
+        assertEquals(502, result.httpCode)
     }
 
     @Test
@@ -116,6 +119,7 @@ class ScreenerApiClientTest {
 
         val result = api.fetchApp(creds)
         assertTrue(result is ApiResult.NetworkError)
+        assertEquals(NetworkErrorCode.NON_JSON, (result as ApiResult.NetworkError).code)
     }
 
     @Test
@@ -129,6 +133,7 @@ class ScreenerApiClientTest {
 
         val result = api.fetchApp(creds)
         assertTrue(result is ApiResult.NetworkError)
+        assertEquals(NetworkErrorCode.INVALID_JSON, (result as ApiResult.NetworkError).code)
     }
 
     @Test

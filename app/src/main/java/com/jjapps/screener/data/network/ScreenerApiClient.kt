@@ -83,7 +83,8 @@ class OkHttpScreenerApiClient(
 
                 if (!response.isSuccessful) {
                     return@withContext ApiResult.NetworkError(
-                        message = "Error del servidor (HTTP ${response.code})",
+                        code = NetworkErrorCode.HTTP_ERROR,
+                        httpCode = response.code,
                         isOffline = false,
                     )
                 }
@@ -91,7 +92,7 @@ class OkHttpScreenerApiClient(
                 val contentType = response.header("Content-Type").orEmpty()
                 if (!contentType.contains("application/json", ignoreCase = true)) {
                     return@withContext ApiResult.NetworkError(
-                        message = "Respuesta inesperada del servidor (Content-Type no JSON)",
+                        code = NetworkErrorCode.NON_JSON,
                         isOffline = false,
                     )
                 }
@@ -99,7 +100,7 @@ class OkHttpScreenerApiClient(
                 val bodyString = response.body?.string().orEmpty()
                 if (bodyString.isBlank()) {
                     return@withContext ApiResult.NetworkError(
-                        message = "Respuesta vacía del servidor",
+                        code = NetworkErrorCode.EMPTY_BODY,
                         isOffline = false,
                     )
                 }
@@ -109,29 +110,29 @@ class OkHttpScreenerApiClient(
                     ApiResult.Success(data = parsed, rawJson = bodyString)
                 } catch (e: SerializationException) {
                     ApiResult.NetworkError(
-                        message = "JSON inesperado del servidor",
+                        code = NetworkErrorCode.INVALID_JSON,
                         isOffline = false,
                     )
                 } catch (e: IllegalArgumentException) {
                     ApiResult.NetworkError(
-                        message = "JSON inesperado del servidor",
+                        code = NetworkErrorCode.INVALID_JSON,
                         isOffline = false,
                     )
                 }
             }
         } catch (e: UnknownHostException) {
             ApiResult.NetworkError(
-                message = "Sin conexión con el servidor",
+                code = NetworkErrorCode.OFFLINE,
                 isOffline = true,
             )
         } catch (e: SocketTimeoutException) {
             ApiResult.NetworkError(
-                message = "Tiempo de espera agotado al conectar con el servidor",
+                code = NetworkErrorCode.TIMEOUT,
                 isOffline = false,
             )
         } catch (e: IOException) {
             ApiResult.NetworkError(
-                message = "Error de red al conectar con el servidor",
+                code = NetworkErrorCode.IO_ERROR,
                 isOffline = true,
             )
         }

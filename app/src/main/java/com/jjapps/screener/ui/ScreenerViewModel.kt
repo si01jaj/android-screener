@@ -8,6 +8,11 @@ import com.jjapps.screener.data.ScreenerRepository
 import com.jjapps.screener.data.model.AppPayloadDto
 import com.jjapps.screener.data.model.CandidateItemDto
 import com.jjapps.screener.data.network.ApiResult
+import com.jjapps.screener.data.network.NetworkErrorCode
+import com.jjapps.screener.data.storage.AppLanguage
+import com.jjapps.screener.data.storage.AppPreferencesStore
+import com.jjapps.screener.data.storage.AppThemeMode
+import com.jjapps.screener.data.storage.InMemoryAppPreferencesStore
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -17,6 +22,7 @@ import kotlinx.coroutines.launch
 
 class ScreenerViewModel(
     private val repository: ScreenerRepository,
+    private val preferencesStore: AppPreferencesStore = InMemoryAppPreferencesStore(),
     private val pollIntervalMs: Long = DEFAULT_POLL_INTERVAL_MS,
     private val maxPollDurationMs: Long = DEFAULT_MAX_POLL_DURATION_MS,
 ) : ViewModel() {
@@ -29,7 +35,29 @@ class ScreenerViewModel(
     val uiState: StateFlow<ScreenerUiState> = _uiState.asStateFlow()
 
     init {
+        viewModelScope.launch {
+            preferencesStore.preferences.collect { prefs ->
+                _uiState.update { state ->
+                    state.copy(
+                        language = prefs.language,
+                        themeMode = prefs.themeMode,
+                    )
+                }
+            }
+        }
         loadApp()
+    }
+
+    fun setLanguage(language: AppLanguage) {
+        viewModelScope.launch {
+            preferencesStore.setLanguage(language)
+        }
+    }
+
+    fun setThemeMode(themeMode: AppThemeMode) {
+        viewModelScope.launch {
+            preferencesStore.setThemeMode(themeMode)
+        }
     }
 
     fun loadApp() {
@@ -121,7 +149,7 @@ class ScreenerViewModel(
     fun clearCache() {
         viewModelScope.launch {
             repository.clearCache()
-            _uiState.update { it.copy(snackbarMessage = "Caché local borrada") }
+            _uiState.update { it.copy(snackbarMessage = UiMessage.CacheCleared) }
         }
     }
 
@@ -131,7 +159,7 @@ class ScreenerViewModel(
             _uiState.update {
                 it.copy(
                     contentState = ContentState.Error(
-                        message = "Sesión cerrada. Introduce tus credenciales para continuar.",
+                        message = UiMessage.LoggedOut,
                         kind = ErrorKind.NETWORK,
                     ),
                     selectedCandidate = null,
@@ -154,7 +182,7 @@ class ScreenerViewModel(
             _uiState.update {
                 it.copy(
                     isRefreshing = true,
-                    refreshStatusMessage = "Actualizando...",
+                    refreshStatusMessage = UiMessage.Refreshing,
                 )
             }
             try {
@@ -163,25 +191,25 @@ class ScreenerViewModel(
                         _uiState.update {
                             it.copy(
                                 showCredentialsDialog = true,
-                                credentialsError = "Credenciales inválidas o caducadas.",
+                                credentialsError = UiMessage.InvalidOrExpiredCredentials,
                             )
                         }
                     }
 
                     ApiResult.Forbidden -> {
                         _uiState.update {
-                            it.copy(snackbarMessage = "Credenciales válidas sin permiso para actualizar (403).")
+                            it.copy(snackbarMessage = UiMessage.ForbiddenRefresh403)
                         }
                     }
 
                     ApiResult.NotFound -> {
                         _uiState.update {
-                            it.copy(snackbarMessage = "Ruta de actualización no disponible (404). Actualiza el servidor.")
+                            it.copy(snackbarMessage = UiMessage.NotFoundRefresh404)
                         }
                     }
 
                     is ApiResult.NetworkError -> {
-                        _uiState.update { it.copy(snackbarMessage = refreshResult.message) }
+                        _uiState.update { it.copy(snackbarMessage = refreshResult.toUiMessage()) }
                     }
 
                     is ApiResult.Success -> {
@@ -189,7 +217,7 @@ class ScreenerViewModel(
                         val statusMsg = info.detalle ?: info.mensaje
                         when (info.estado.lowercase()) {
                             "lanzado", "en_marcha" -> {
-                                _uiState.update { it.copy(refreshStatusMessage = "Barrido en marcha...") }
+                                _uiState.update { it.copy(refreshStatusMessage = UiMessage.SweepInProgress) }
                                 pollUntilFinishedOrTimeout()
                                 applyOutcome(repository.loadApp())
                             }
@@ -197,14 +225,18 @@ class ScreenerViewModel(
                             "reciente" -> {
                                 applyOutcome(repository.loadApp())
                                 if (!statusMsg.isNullOrBlank()) {
-                                    _uiState.update { it.copy(snackbarMessage = statusMsg) }
+                                    _uiState.update { it.copy(snackbarMessage = UiMessage.Raw(statusMsg)) }
                                 }
                             }
 
                             "cerrado" -> {
                                 _uiState.update {
                                     it.copy(
-                                        snackbarMessage = statusMsg ?: "Mercado cerrado fuera de sesión USA.",
+                                        snackbarMessage = if (!statusMsg.isNullOrBlank()) {
+                                            UiMessage.Raw(statusMsg)
+                                        } else {
+                                            UiMessage.MarketClosedFallback
+                                        },
                                     )
                                 }
                             }
@@ -212,7 +244,7 @@ class ScreenerViewModel(
                             else -> {
                                 applyOutcome(repository.loadApp())
                                 if (!statusMsg.isNullOrBlank()) {
-                                    _uiState.update { it.copy(snackbarMessage = statusMsg) }
+                                    _uiState.update { it.copy(snackbarMessage = UiMessage.Raw(statusMsg)) }
                                 }
                             }
                         }
@@ -241,7 +273,7 @@ class ScreenerViewModel(
                     val state = status.estado.lowercase()
                     if (state !in ACTIVE_POLL_STATES) {
                         if (!status.error.isNullOrBlank()) {
-                            _uiState.update { it.copy(snackbarMessage = status.error) }
+                            _uiState.update { it.copy(snackbarMessage = UiMessage.Raw(status.error)) }
                         }
                         return
                     }
@@ -251,7 +283,7 @@ class ScreenerViewModel(
                     _uiState.update {
                         it.copy(
                             showCredentialsDialog = true,
-                            credentialsError = "Credenciales inválidas o caducadas.",
+                            credentialsError = UiMessage.InvalidOrExpiredCredentials,
                         )
                     }
                     return
@@ -264,7 +296,7 @@ class ScreenerViewModel(
             }
         }
         _uiState.update {
-            it.copy(snackbarMessage = "El barrido sigue en curso tras 3 minutos. Pulsa de nuevo más tarde.")
+            it.copy(snackbarMessage = UiMessage.RefreshPollingTimeout)
         }
     }
 
@@ -273,7 +305,12 @@ class ScreenerViewModel(
             is LoadOutcome.Live -> {
                 _uiState.update { state ->
                     state.copy(
-                        contentState = toLoadedOrEmpty(outcome.payload, isCached = false, isOffline = false, cacheMessage = null),
+                        contentState = toLoadedOrEmpty(
+                            payload = outcome.payload,
+                            isCached = false,
+                            isOffline = false,
+                            cacheMessage = null,
+                        ),
                         hasStoredCredentials = repository.hasCredentials(),
                     )
                 }
@@ -285,7 +322,7 @@ class ScreenerViewModel(
                         contentState = toLoadedOrEmpty(
                             payload = outcome.cached.payload,
                             isCached = true,
-                            isOffline = outcome.isOffline,
+                            isOffline = outcome.error.isOffline,
                             cacheMessage = null,
                         ),
                         hasStoredCredentials = repository.hasCredentials(),
@@ -297,7 +334,7 @@ class ScreenerViewModel(
                 _uiState.update { state ->
                     state.copy(
                         contentState = ContentState.Error(
-                            message = "Configura tus credenciales para cargar el screener.",
+                            message = UiMessage.MissingCredentials,
                             kind = ErrorKind.NETWORK,
                         ),
                         showCredentialsDialog = true,
@@ -314,12 +351,12 @@ class ScreenerViewModel(
                             state.contentState
                         } else {
                             ContentState.Error(
-                                message = "Credenciales incorrectas (401).",
+                                message = UiMessage.InvalidCredentials401,
                                 kind = ErrorKind.NETWORK,
                             )
                         },
                         showCredentialsDialog = true,
-                        credentialsError = "Usuario o contraseña incorrectos (401).",
+                        credentialsError = UiMessage.InvalidCredentials401,
                     )
                 }
             }
@@ -328,7 +365,7 @@ class ScreenerViewModel(
                 _uiState.update { state ->
                     state.copy(
                         contentState = ContentState.Error(
-                            message = "Credenciales válidas sin permiso para este recurso (403).",
+                            message = UiMessage.Forbidden403,
                             kind = ErrorKind.FORBIDDEN,
                         ),
                     )
@@ -339,7 +376,7 @@ class ScreenerViewModel(
                 _uiState.update { state ->
                     state.copy(
                         contentState = ContentState.Error(
-                            message = "Ruta /api/app no encontrada (404). Actualiza el servidor.",
+                            message = UiMessage.NotFound404,
                             kind = ErrorKind.NOT_FOUND,
                         ),
                     )
@@ -347,10 +384,15 @@ class ScreenerViewModel(
             }
 
             is LoadOutcome.Error -> {
+                val uiMsg = ApiResult.NetworkError(
+                    code = outcome.code,
+                    httpCode = outcome.httpCode,
+                    isOffline = outcome.isOffline,
+                ).toUiMessage()
                 _uiState.update { state ->
                     state.copy(
                         contentState = ContentState.Error(
-                            message = outcome.message,
+                            message = uiMsg,
                             kind = if (outcome.isOffline) ErrorKind.OFFLINE else ErrorKind.NETWORK,
                         ),
                     )
@@ -363,10 +405,15 @@ class ScreenerViewModel(
         payload: AppPayloadDto,
         isCached: Boolean,
         isOffline: Boolean,
-        cacheMessage: String?,
+        cacheMessage: UiMessage?,
     ): ContentState {
         return if (payload.largo == null && payload.corto == null) {
-            ContentState.Empty(payload.detalle ?: "Aún no hay barridos guardados")
+            val message = if (!payload.detalle.isNullOrBlank()) {
+                UiMessage.Raw(payload.detalle)
+            } else {
+                UiMessage.EmptySweepsFallback
+            }
+            ContentState.Empty(message)
         } else {
             ContentState.Loaded(
                 payload = payload,
@@ -379,10 +426,14 @@ class ScreenerViewModel(
 
     class Factory(
         private val repository: ScreenerRepository,
+        private val preferencesStore: AppPreferencesStore = InMemoryAppPreferencesStore(),
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return ScreenerViewModel(repository = repository) as T
+            return ScreenerViewModel(
+                repository = repository,
+                preferencesStore = preferencesStore,
+            ) as T
         }
     }
 

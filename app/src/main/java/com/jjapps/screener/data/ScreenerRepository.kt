@@ -5,6 +5,7 @@ import com.jjapps.screener.data.model.RefreshResponseDto
 import com.jjapps.screener.data.model.StatusResponseDto
 import com.jjapps.screener.data.network.ApiResult
 import com.jjapps.screener.data.network.BasicCredentials
+import com.jjapps.screener.data.network.NetworkErrorCode
 import com.jjapps.screener.data.network.ScreenerApi
 import com.jjapps.screener.data.storage.CachedPayload
 import com.jjapps.screener.data.storage.CredentialsStore
@@ -15,15 +16,18 @@ sealed interface LoadOutcome {
     data class Live(val payload: AppPayloadDto) : LoadOutcome
     data class CachedFallback(
         val cached: CachedPayload,
-        val message: String,
-        val isOffline: Boolean,
+        val error: ApiResult.NetworkError,
     ) : LoadOutcome
 
     data object MissingCredentials : LoadOutcome
     data object Unauthorized : LoadOutcome
     data object Forbidden : LoadOutcome
     data object NotFound : LoadOutcome
-    data class Error(val message: String, val isOffline: Boolean) : LoadOutcome
+    data class Error(
+        val code: NetworkErrorCode,
+        val httpCode: Int? = null,
+        val isOffline: Boolean = false,
+    ) : LoadOutcome
 }
 
 class ScreenerRepository(
@@ -66,11 +70,14 @@ class ScreenerRepository(
                 if (cached != null && (cached.payload.largo != null || cached.payload.corto != null)) {
                     LoadOutcome.CachedFallback(
                         cached = cached,
-                        message = result.message,
-                        isOffline = result.isOffline,
+                        error = result,
                     )
                 } else {
-                    LoadOutcome.Error(message = result.message, isOffline = result.isOffline)
+                    LoadOutcome.Error(
+                        code = result.code,
+                        httpCode = result.httpCode,
+                        isOffline = result.isOffline,
+                    )
                 }
             }
         }
