@@ -51,6 +51,7 @@ import com.jjapps.screener.data.model.AppPayloadDto
 import com.jjapps.screener.data.model.CandidateItemDto
 import com.jjapps.screener.data.model.ProfileDto
 import com.jjapps.screener.ui.components.CandidateCard
+import com.jjapps.screener.ui.components.CandidateDetailSheet
 import com.jjapps.screener.ui.components.StructureGrid
 import com.jjapps.screener.ui.theme.LocalScreenerColors
 
@@ -61,6 +62,7 @@ fun ScreenerScreen(
     onSelectTab: (ProfileTab) -> Unit,
     onSelectStructure: (String) -> Unit,
     onSelectCandidate: (CandidateItemDto, String, String) -> Unit,
+    onDismissCandidate: () -> Unit = {},
     onRefreshNow: () -> Unit,
     onRetry: () -> Unit,
     onOpenSettings: () -> Unit,
@@ -198,6 +200,14 @@ fun ScreenerScreen(
                     )
                 }
             }
+        }
+
+        val selected = uiState.selectedCandidate
+        if (selected != null) {
+            CandidateDetailSheet(
+                selected = selected,
+                onDismiss = onDismissCandidate,
+            )
         }
     }
 }
